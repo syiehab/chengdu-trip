@@ -180,7 +180,6 @@
     var next = nextActivity();
     var words = T.meta.title.split(" ");
     var last = words.pop();
-    var expTotal = documentedTotal();
 
     view.innerHTML =
       '<header class="hero">' +
@@ -202,7 +201,7 @@
 
       entry("itinerary", "Itinerary", T.itinerary.length + " days, day by day") +
       entry("wallet", "Booking wallet", walletCount() + " bookings and tickets") +
-      entry("expenses", "Expenses", T.meta.homeCurrency + " " + money(expTotal) + " documented") +
+      entry("expenses", "Expenses", T.meta.homeCurrency + " " + money(confirmedPerPerson()) + " per person, confirmed") +
 
       '<section class="block"><h2>The route, day by day</h2><ol class="days">' +
         T.itinerary.map(function (d) {
@@ -250,10 +249,6 @@
   function totalNights() { return T.hotels.reduce(function (s, hh) { return s + hh.nights; }, 0); }
   function walletCount() {
     return T.flights.length / 2 + T.trains.length + T.transfers.length + T.shuttles.length + T.hotels.length + T.attractions.length;
-  }
-  function documentedTotal() {
-    var cats = buildExpenseCats();
-    return Object.keys(cats).reduce(function (s, k) { return s + cats[k].amount; }, 0);
   }
 
   /* ---------------- ITINERARY ---------------- */
@@ -507,74 +502,84 @@
     "Transfers & shuttle": "var(--blue)",
     "Attractions": "var(--accent)"
   };
+  /* Not on any receipt: RM for all 6, from online listings at about RM 0.62 per yuan. */
+  var ESTIMATE = {
+    "at-jiuzhaigou": 472.72,  // 1 x CNY 160 + 5 x CNY 120
+    "at-bipeng": 634.44,      // 6 x CNY 170
+    "at-shuangqiao": 416.74,  // 1 x CNY 120 + 5 x CNY 110
+    "sh-1": 190.33           // 6 x CNY 51
+  };
   function renderExpenses() {
-    var cats = buildExpenseCats();
+    var cur = T.meta.homeCurrency, n = T.meta.travellersCount;
+    var items = buildExpenseItems();
     var order = ["Hotels", "Trains", "Transfers & shuttle", "Attractions"];
-    var total = order.reduce(function (s, c) { return s + (cats[c] ? cats[c].amount : 0); }, 0);
-    var max = Math.max.apply(null, order.map(function (c) { return cats[c] ? cats[c].amount : 0; }));
-    var undocTotal = order.reduce(function (s, c) { return s + (cats[c] ? cats[c].undoc : 0); }, 0);
-
+    var sure = {}, guess = {}, total = 0, extra = 0;
+    items.forEach(function (i) {
+      var each = i.amount / n;
+      var into = i.est ? guess : sure;
+      into[i.cat] = (into[i.cat] || 0) + each;
+      if (i.est) extra += each; else total += each;
+    });
+    function sum(c) { return (sure[c] || 0) + (guess[c] || 0); }
+    var max = Math.max.apply(null, order.map(sum));
     var bars = order.map(function (c) {
-      var o = cats[c] || { amount: 0, undoc: 0 };
-      var pct = max ? Math.round((o.amount / max) * 100) : 0;
       var col = EXPCOLOR[c] || "var(--accent)";
       return '<div class="bar-row"><div class="bar-top"><span class="cat">' + c + "</span>" +
-        '<span class="amt">' + T.meta.homeCurrency + " " + money(o.amount) + "</span></div>" +
-        '<div class="bar-track"><div class="bar-fill" style="width:' + pct + "%;background:" + col + '"></div></div>' +
-        (o.undoc ? '<div class="sub">+ ' + o.undoc + " item" + (o.undoc > 1 ? "s" : "") + " with no documented amount</div>" : "") +
+        '<span class="amt">' + cur + " " + money(sure[c] || 0) + "</span></div>" +
+        '<div class="bar-track" style="display:flex">' +
+          '<div class="bar-fill" style="width:' + ((sure[c] || 0) / max * 100) + "%;background:" + col + '"></div>' +
+          '<div class="bar-fill" style="width:' + ((guess[c] || 0) / max * 100) + "%;background:" + col + ';opacity:.4"></div></div>' +
+        (guess[c] ? '<div class="sub">+ about ' + cur + " " + money(guess[c]) + " estimated</div>" : "") +
         "</div>";
     }).join("");
-
-    var items = buildExpenseItems();
     var list = items.map(function (it) {
       return '<div class="exp-li"><div class="el-l"><div class="el-t">' + esc(it.label) + "</div>" +
-        '<div class="el-s">' + esc(it.sub) + (it.amount != null ? " \u00b7 group " + money(it.amount) : "") + "</div></div>" +
-        (it.amount != null ? '<div class="el-a">' + T.meta.homeCurrency + " " + money(it.amount / (it.people || T.meta.travellersCount)) + "</div>" :
-          '<div class="el-a na">not documented</div>') + "</div>";
+        '<div class="el-s">' + esc(it.sub) + (it.est ? " \u00b7 estimate" : " \u00b7 confirmed") + "</div></div>" +
+        '<div class="el-a">' + (it.est ? "\u2248 " : "") + cur + " " + money(it.amount / n) + "</div></div>";
     }).join("");
 
     view.innerHTML =
       '<div class="page-head">' +
         '<a class="back-link" href="#/home">\u2190 Back to Home</a>' +
         '<div class="eyebrow">Expenses</div><h1>Cost per person</h1>' +
-        "<p>Totals read straight from your receipts and vouchers. Items with no price in the documents are flagged, not guessed.</p>" +
+        "<p>Confirmed amounts, and estimates for the rest. Flights are not included.</p>" +
       "</div>" +
-      '<div class="card exp-total"><div class="k">Each person</div>' +
-        '<div class="v">' + T.meta.homeCurrency + " " + money(total) + "</div>" +
-        '<div class="n">across ' + items.filter(function (i) { return i.amount != null; }).length +
-          " documented payments \u00b7 " + undocTotal + " more without a stated amount<br>Group total " + T.meta.homeCurrency + " " +
-          money(items.reduce(function (sum, i) { return sum + (i.amount || 0); }, 0)) + "</div></div>" +
-      '<div class="section-head"><h2>By category</h2></div>' +
+      '<div class="card exp-total"><div class="k">Confirmed, per person</div>' +
+        '<div class="v">' + cur + " " + money(total) + "</div>" +
+        '<div class="n">' + cur + " " + money(total * n) + " for all " + n + "</div></div>" +
+      '<div class="card">' +
+        '<div class="bar-row"><div class="bar-top"><span class="cat">Estimated, not on receipts</span><span class="amt">\u2248 ' + cur + " " + money(extra) + "</span></div></div>" +
+        '<div class="bar-row"><div class="bar-top"><span class="cat">Both together</span><span class="amt">\u2248 ' + cur + " " + money(total + extra) + "</span></div>" +
+        '<div class="sub">About ' + cur + " " + money((total + extra) * n) + " for all " + n + "</div></div>" +
+      "</div>" +
+      '<div class="section-head"><h2>By category, per person</h2></div>' +
       '<div class="card">' + bars + "</div>" +
       '<div class="exp-note">' + svg("info", "") +
-        "<p>Trip costs only: flights are not included. Each booking is split equally between the people on it: 6, or 9 for the train booked with 3 others. The files don\u2019t say how you actually split it.</p></div>" +
-      '<div class="section-head"><h2>Every line</h2></div>' +
+        "<p>Each booking is split equally between the " + n + " of you. Only your " + n + " train tickets are counted. Estimates come from online listings, so treat them as rough.</p></div>" +
+      '<div class="section-head"><h2>Every line, per person</h2></div>' +
       '<div class="card exp-list">' + list + "</div>" + foot();
   }
-  function buildExpenseCats() {
-    var cats = {};
-    function add(cat, amt, people) {
-      if (!cats[cat]) cats[cat] = { amount: 0, undoc: 0, count: 0 };
-      cats[cat].count++;
-      if (amt == null) cats[cat].undoc++; else cats[cat].amount += amt / (people || T.meta.travellersCount);
-    }
-    T.trains.forEach(function (t) { add("Trains", t.price, t.ticketCount); });
-    T.transfers.forEach(function (t) { add("Transfers & shuttle", t.price); });
-    T.shuttles.forEach(function (s) { add("Transfers & shuttle", s.price); });
-    T.hotels.forEach(function (hh) { add("Hotels", hh.price); });
-    T.attractions.forEach(function (a) { add("Attractions", a.price); });
-    return cats;
+  function confirmedPerPerson() {
+    return buildExpenseItems().reduce(function (s, i) { return s + (i.est ? 0 : i.amount); }, 0) / T.meta.travellersCount;
   }
   function buildExpenseItems() {
-    var items = [];
-    T.trains.forEach(function (t) { items.push({ label: "Train " + t.trainNo, sub: t.fromName + " \u2192 " + t.toName + " \u00b7 " + t.ticketCount + " tickets", amount: t.price, people: t.ticketCount }); });
-    T.hotels.forEach(function (hh) { items.push({ label: hh.name, sub: hh.city + " \u00b7 " + hh.rooms + " rooms \u00b7 " + hh.nights + "N", amount: hh.price }); });
+    var items = [], n = T.meta.travellersCount;
+    function add(cat, label, sub, price, id) {
+      var est = price == null;
+      items.push({ cat: cat, label: label, sub: sub, amount: est ? ESTIMATE[id] || 0 : price, est: est });
+    }
+    T.trains.forEach(function (t) {
+      // count only the travellers' own tickets
+      add("Trains", "Train " + t.trainNo, t.fromName + " \u2192 " + t.toName + " \u00b7 " + n + " tickets",
+        t.price == null ? null : t.price * n / t.ticketCount, t.id);
+    });
+    T.hotels.forEach(function (hh) { add("Hotels", hh.name, hh.city + " \u00b7 " + hh.rooms + " rooms \u00b7 " + hh.nights + "N", hh.price, hh.id); });
     T.transfers.forEach(function (t) {
       var model = t.car && t.car.indexOf(" \u00b7 ") >= 0 ? t.car.split(" \u00b7 ")[1] : "";
-      items.push({ label: t.type + (model ? " \u2014 " + model : ""), sub: t.summary, amount: t.price });
+      add("Transfers & shuttle", t.type + (model ? " \u2014 " + model : ""), t.summary, t.price, t.id);
     });
-    T.shuttles.forEach(function (s) { items.push({ label: "Shuttle to Jiuzhaigou", sub: s.summary, amount: s.price }); });
-    T.attractions.forEach(function (a) { items.push({ label: a.name, sub: a.tickets, amount: a.price }); });
+    T.shuttles.forEach(function (x) { add("Transfers & shuttle", "Shuttle to Jiuzhaigou", x.summary, x.price, x.id); });
+    T.attractions.forEach(function (x) { add("Attractions", x.name, x.tickets, x.price, x.id); });
     return items;
   }
 
@@ -748,7 +753,7 @@
   /* ---------------- shared footer ---------------- */
   function foot() {
     return '<div class="foot">Built from your trip documents \u2014 flights, trains, hotels, transfers and attraction tickets. ' +
-      "Nothing is invented; missing details are marked \u201cnot documented\u201d. All times are China local (GMT+8). " +
+      "Nothing is invented; missing details are marked \u201cnot documented\u201d, and estimates are labelled. All times are China local (GMT+8). " +
       "Works offline; the map needs a connection for its tiles, but every <b>Navigate</b> link opens your own map app.</div>";
   }
 

@@ -135,9 +135,8 @@ window.TRIP = {
       "meetPoint": "Airport arrival-level exit. The driver holds a sign.",
       "car": "White · Forthing S7",
       "capacity": "Max 4 passengers · 2 bags",
-      "price": null,
+      "price": 103.03,
       "currency": "RM",
-      "priceNote": "Fare not shown on the saved screenshot.",
       "provider": "Trip.com Transfers"
     },
     {

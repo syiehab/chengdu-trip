@@ -1,5 +1,5 @@
 /* Offline support. Change VERSION whenever any file in this folder changes. */
-var VERSION = "sichuan-v6";
+var VERSION = "sichuan-v13";
 var CORE = ["./", "index.html", "css/styles.css", "js/data.js", "js/app.js", "manifest.webmanifest"];
 /* Map library: nice to have, so a failure here must not block the install. */
 var EXTRA = [
