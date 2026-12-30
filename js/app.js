@@ -509,7 +509,7 @@
   };
   function renderExpenses() {
     var cats = buildExpenseCats();
-    var order = ["Hotels", "Flights", "Trains", "Transfers & shuttle", "Attractions"];
+    var order = ["Hotels", "Trains", "Transfers & shuttle", "Attractions"];
     var total = order.reduce(function (s, c) { return s + (cats[c] ? cats[c].amount : 0); }, 0);
     var max = Math.max.apply(null, order.map(function (c) { return cats[c] ? cats[c].amount : 0; }));
     var undocTotal = order.reduce(function (s, c) { return s + (cats[c] ? cats[c].undoc : 0); }, 0);
@@ -528,37 +528,37 @@
     var items = buildExpenseItems();
     var list = items.map(function (it) {
       return '<div class="exp-li"><div class="el-l"><div class="el-t">' + esc(it.label) + "</div>" +
-        '<div class="el-s">' + esc(it.sub) + "</div></div>" +
-        (it.amount != null ? '<div class="el-a">' + T.meta.homeCurrency + " " + money(it.amount) + "</div>" :
+        '<div class="el-s">' + esc(it.sub) + (it.amount != null ? " \u00b7 group " + money(it.amount) : "") + "</div></div>" +
+        (it.amount != null ? '<div class="el-a">' + T.meta.homeCurrency + " " + money(it.amount / (it.people || T.meta.travellersCount)) + "</div>" :
           '<div class="el-a na">not documented</div>') + "</div>";
     }).join("");
 
     view.innerHTML =
       '<div class="page-head">' +
         '<a class="back-link" href="#/home">\u2190 Back to Home</a>' +
-        '<div class="eyebrow">Expenses</div><h1>What\u2019s been paid</h1>' +
+        '<div class="eyebrow">Expenses</div><h1>Cost per person</h1>' +
         "<p>Totals read straight from your receipts and vouchers. Items with no price in the documents are flagged, not guessed.</p>" +
       "</div>" +
-      '<div class="card exp-total"><div class="k">Documented total</div>' +
+      '<div class="card exp-total"><div class="k">Each person</div>' +
         '<div class="v">' + T.meta.homeCurrency + " " + money(total) + "</div>" +
         '<div class="n">across ' + items.filter(function (i) { return i.amount != null; }).length +
-          " documented payments \u00b7 " + undocTotal + " more without a stated amount</div></div>" +
+          " documented payments \u00b7 " + undocTotal + " more without a stated amount<br>Group total " + T.meta.homeCurrency + " " +
+          money(items.reduce(function (sum, i) { return sum + (i.amount || 0); }, 0)) + "</div></div>" +
       '<div class="section-head"><h2>By category</h2></div>' +
       '<div class="card">' + bars + "</div>" +
       '<div class="exp-note">' + svg("info", "") +
-        "<p>These are the amounts on the shared bookings (trains, hotels, transfers are group bookings; only one traveller\u2019s flight is documented). Who paid and how it\u2019s split between the 6 of you isn\u2019t stated in the files, so it\u2019s not assumed here.</p></div>" +
+        "<p>Trip costs only: flights are not included. Each booking is split equally between the people on it: 6, or 9 for the train booked with 3 others. The files don\u2019t say how you actually split it.</p></div>" +
       '<div class="section-head"><h2>Every line</h2></div>' +
       '<div class="card exp-list">' + list + "</div>" + foot();
   }
   function buildExpenseCats() {
     var cats = {};
-    function add(cat, amt) {
+    function add(cat, amt, people) {
       if (!cats[cat]) cats[cat] = { amount: 0, undoc: 0, count: 0 };
       cats[cat].count++;
-      if (amt == null) cats[cat].undoc++; else cats[cat].amount += amt;
+      if (amt == null) cats[cat].undoc++; else cats[cat].amount += amt / (people || T.meta.travellersCount);
     }
-    add("Flights", 1643.00);
-    T.trains.forEach(function (t) { add("Trains", t.price); });
+    T.trains.forEach(function (t) { add("Trains", t.price, t.ticketCount); });
     T.transfers.forEach(function (t) { add("Transfers & shuttle", t.price); });
     T.shuttles.forEach(function (s) { add("Transfers & shuttle", s.price); });
     T.hotels.forEach(function (hh) { add("Hotels", hh.price); });
@@ -567,8 +567,7 @@
   }
   function buildExpenseItems() {
     var items = [];
-    items.push({ label: "Flights \u2014 1 traveller (round trip)", sub: "3U3996 / 3U3993 \u00b7 other 5 not documented", amount: 1643.00 });
-    T.trains.forEach(function (t) { items.push({ label: "Train " + t.trainNo, sub: t.fromName + " \u2192 " + t.toName + " \u00b7 " + t.ticketCount + " tickets", amount: t.price }); });
+    T.trains.forEach(function (t) { items.push({ label: "Train " + t.trainNo, sub: t.fromName + " \u2192 " + t.toName + " \u00b7 " + t.ticketCount + " tickets", amount: t.price, people: t.ticketCount }); });
     T.hotels.forEach(function (hh) { items.push({ label: hh.name, sub: hh.city + " \u00b7 " + hh.rooms + " rooms \u00b7 " + hh.nights + "N", amount: hh.price }); });
     T.transfers.forEach(function (t) {
       var model = t.car && t.car.indexOf(" \u00b7 ") >= 0 ? t.car.split(" \u00b7 ")[1] : "";
